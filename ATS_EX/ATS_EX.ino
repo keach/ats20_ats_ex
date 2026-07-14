@@ -179,18 +179,6 @@ uint8_t simpleEvent(uint8_t event, uint8_t pin)
     return event;
 }
 
-//This looks like it's better to remove them and use only simpleEvent
-//But it's a part of a hack that allows us to save more flash image size
-uint8_t stepEvent(uint8_t event, uint8_t pin)
-{
-    return simpleEvent(event, pin);
-}
-
-uint8_t agcEvent(uint8_t event, uint8_t pin)
-{
-    return simpleEvent(event, pin);
-}
-
 uint8_t bandEvent(uint8_t event, uint8_t pin)
 {
 #if (0 != BAND_DELAY)
@@ -1775,12 +1763,8 @@ void loop()
             doSeek();
     }
 
-    //This is a hack, it allows SHORTPRESS and LONGPRESS events
-    //Be processed without complicated overhead
-    //It requires to save checkEvent result into a variable
-    //That has exact same name as event processing function for this button
-    uint8_t agcEvent = btn_AGC.checkEvent(agcEvent);
-    if (BUTTONEVENT_SHORTPRESS == agcEvent)
+    uint8_t agcButtonEvent = btn_AGC.checkEvent(simpleEvent);
+    if (BUTTONEVENT_SHORTPRESS == agcButtonEvent)
     {
         if (!g_settingsActive || g_settingsActive && !g_displayOn)
         {
@@ -1791,7 +1775,7 @@ void loop()
                 oled.off();
         }
     }
-    if (BUTTONEVENT_LONGPRESS == agcEvent)
+    if (BUTTONEVENT_LONGPRESS == agcButtonEvent)
     {
         if (!g_settingsActive)
         {
@@ -1799,8 +1783,8 @@ void loop()
                 doSync(1);
         }
     }
-    uint8_t stepEvent = btn_Step.checkEvent(stepEvent);
-    if (BUTTONEVENT_SHORTPRESS == stepEvent)
+    uint8_t stepButtonEvent = btn_Step.checkEvent(simpleEvent);
+    if (BUTTONEVENT_SHORTPRESS == stepButtonEvent)
     {
         if (!g_settingsActive)
         {
@@ -1808,7 +1792,7 @@ void loop()
             resetLowerLine();
         }
     }
-    if (BUTTONEVENT_LONGPRESSDONE == stepEvent)
+    if (BUTTONEVENT_LONGPRESSDONE == stepButtonEvent)
     {
         if (!g_settingsActive)
         {
