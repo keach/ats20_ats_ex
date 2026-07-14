@@ -268,17 +268,20 @@ void readAllReceiverInformation()
 {
     uint8_t addr = EEPROM_DATA_START_ADDRESS;
     int8_t bwIdx;
+    uint8_t highByte;
     g_volume = EEPROM.read(addr++);
     g_bandIndex = EEPROM.read(addr++);
     g_currentMode = EEPROM.read(addr++);
-    g_currentBFO = (EEPROM.read(addr++) << 8) | EEPROM.read(addr++);
+    highByte = EEPROM.read(addr++);
+    g_currentBFO = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
     g_FMStepIndex = EEPROM.read(addr++);
     g_prevMode = EEPROM.read(addr++);
     g_bwIndexSSB = EEPROM.read(addr++);
 
     for (uint8_t i = 0; i <= g_lastBand; i++)
     {
-        g_bandList[i].currentFreq = (EEPROM.read(addr++) << 8) | EEPROM.read(addr++);
+        highByte = EEPROM.read(addr++);
+        g_bandList[i].currentFreq = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
         g_bandList[i].currentStepIdx = EEPROM.read(addr++);
         g_bandList[i].bandwidthIdx = EEPROM.read(addr++);
     }
