@@ -15,7 +15,7 @@ bool g_sMeterOn = false;
 bool g_displayOn = true;
 bool g_displayRDS = false;
 bool g_rdsSwitchPressed = false;
-bool g_seekStop = false;
+volatile bool g_seekStop = false;
 uint32_t g_lastAdjustmentTime = 0;
 
 uint8_t g_muteVolume = 0;
@@ -32,7 +32,7 @@ SimpleButton  btn_AGC(AGC_BUTTON);
 SimpleButton  btn_Step(STEP_BUTTON);
 SimpleButton  btn_Mode(MODE_SWITCH);
 
-volatile int g_encoderCount = 0;
+volatile int8_t g_encoderCount = 0;
 
 //Frequency tracking
 uint16_t g_currentFrequency;

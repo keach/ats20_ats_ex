@@ -1500,22 +1500,22 @@ bool clampSSBBand()
     return false;
 }
 
-void doFrequencyTune()
+void doFrequencyTune(int8_t encoderCount)
 {
-    g_seekDirection = g_encoderCount == 1 ? 1 : 0;
+    g_seekDirection = encoderCount == 1 ? 1 : 0;
 
     //Update frequency
     g_previousFrequency = g_currentFrequency; //Force EEPROM update
     if (g_currentMode == FM)
     {
-        g_currentFrequency += g_tabStepFM[g_FMStepIndex] * g_encoderCount; //g_si4735.getFrequency() is too slow
+        g_currentFrequency += g_tabStepFM[g_FMStepIndex] * encoderCount; //g_si4735.getFrequency() is too slow
 #if USE_RDS
         if (g_displayRDS)
             oledPrint(_literal_EmptyLine, 0, 6, DEFAULT_FONT);
 #endif
     }
     else
-        g_currentFrequency += g_tabStep[g_stepIndex] * g_encoderCount;
+        g_currentFrequency += g_tabStep[g_stepIndex] * encoderCount;
     uint16_t bMin = g_bandList[g_bandIndex].minimumFreq, bMax = g_bandList[g_bandIndex].maximumFreq;
 
     //Special logic for fast and responsive frequency surfing
@@ -1543,10 +1543,10 @@ void resetLowerLine()
 
 //Special feature to make SSB feel like on expensive TECSUN receivers
 //BFO is now part of main frequency in SSB mode
-void doFrequencyTuneSSB()
+void doFrequencyTuneSSB(int8_t encoderCount)
 {
     const int BFOMax = 16000;
-    int step = g_encoderCount == 1 ? getSteps() : getSteps() * -1;
+    int step = encoderCount == 1 ? getSteps() : getSteps() * -1;
     int newBFO = g_currentBFO + step;
     int redundant = 0;
 
@@ -1583,22 +1583,25 @@ void doFrequencyTuneSSB()
 
 void loop()
 {
-    uint8_t x;
+    noInterrupts();
+    int8_t encoderCount = g_encoderCount;
+    g_encoderCount = 0;
+    interrupts();
+
     bool skipButtonEvents = false;
     bool frequencyRecentlyUpdated = millis() - g_lastFreqChange < 70;
 
     //Faster frequency tune
     if (g_processFreqChange && !isSSB())
     {
-        if (!frequencyRecentlyUpdated && g_encoderCount == 0)
+        if (!frequencyRecentlyUpdated && encoderCount == 0)
         {
             g_si4735.setFrequency(g_currentFrequency);
             g_processFreqChange = false;
         }
-        else if (frequencyRecentlyUpdated && g_encoderCount != 0)
+        else if (frequencyRecentlyUpdated && encoderCount != 0)
         {
-            doFrequencyTune();
-            g_encoderCount = 0;
+            doFrequencyTune(encoderCount);
             return;
         }
     }
@@ -1619,7 +1622,7 @@ void loop()
         switchCommand(NULL, NULL);
 
     //Encoder rotation check
-    if (g_encoderCount != 0)
+    if (encoderCount != 0)
     {
         if (g_lastAdjustmentTime != 0)
             g_lastAdjustmentTime = millis();
@@ -1631,7 +1634,7 @@ void loop()
                 int8_t prev = g_SettingSelected;
                 int8_t next = g_SettingSelected;
 
-                next += g_encoderCount;
+                next += encoderCount;
 
                 uint8_t pageIdx = g_SettingsPage - 1;
                 uint8_t maxOnThisPage = (pageIdx * 6) + 5;
@@ -1650,35 +1653,34 @@ void loop()
             }
             else
             {
-                (*g_Settings[g_SettingSelected].manipulateCallback)(g_encoderCount);
+                (*g_Settings[g_SettingSelected].manipulateCallback)(encoderCount);
                 DrawSetting(g_SettingSelected, false);
                 delay(MIN_ELAPSED_TIME);
             }
         }
         else if (g_cmdVolume)
-            doVolume(g_encoderCount);
+            doVolume(encoderCount);
         else if (g_cmdStep)
-            doStep(g_encoderCount);
+            doStep(encoderCount);
         else if (g_cmdBw)
-            doBandwidth(g_encoderCount);
+            doBandwidth(encoderCount);
         else if (g_cmdBand)
         {
-            if (g_encoderCount == 1)
+            if (encoderCount == 1)
                 bandSwitch(true);
             else
                 bandSwitch(false);
         }
         else if (isSSB())
         {
-            doFrequencyTuneSSB();
+            doFrequencyTuneSSB(encoderCount);
             skipButtonEvents = true;
         }
         else
         {
-            doFrequencyTune();
+            doFrequencyTune(encoderCount);
             skipButtonEvents = true;
         }
-        g_encoderCount = 0;
         resetEepromDelay();
     }
 
