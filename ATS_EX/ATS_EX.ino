@@ -269,25 +269,54 @@ void readAllReceiverInformation()
     uint8_t addr = EEPROM_DATA_START_ADDRESS;
     int8_t bwIdx;
     uint8_t highByte;
-    g_volume = EEPROM.read(addr++);
-    g_bandIndex = EEPROM.read(addr++);
-    g_currentMode = EEPROM.read(addr++);
+    uint8_t value = EEPROM.read(addr++);
+    if (value <= 63)
+        g_volume = value;
+    value = EEPROM.read(addr++);
+    if (value <= g_lastBand)
+        g_bandIndex = value;
+    value = EEPROM.read(addr++);
+    if (value <= FM)
+        g_currentMode = value;
     highByte = EEPROM.read(addr++);
-    g_currentBFO = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
-    g_FMStepIndex = EEPROM.read(addr++);
+    int16_t bfo = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
+    if (bfo >= -16000 && bfo <= 16000)
+        g_currentBFO = bfo;
+    value = EEPROM.read(addr++);
+    if (value <= g_lastStepFM)
+        g_FMStepIndex = value;
     g_prevMode = EEPROM.read(addr++);
-    g_bwIndexSSB = EEPROM.read(addr++);
+    value = EEPROM.read(addr++);
+    if (value <= g_bwSSBMaxIdx)
+        g_bwIndexSSB = value;
 
     for (uint8_t i = 0; i <= g_lastBand; i++)
     {
         highByte = EEPROM.read(addr++);
-        g_bandList[i].currentFreq = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
-        g_bandList[i].currentStepIdx = EEPROM.read(addr++);
-        g_bandList[i].bandwidthIdx = EEPROM.read(addr++);
+        uint16_t frequency = (uint16_t(highByte) << 8) | EEPROM.read(addr++);
+        if (frequency >= g_bandList[i].minimumFreq && frequency <= g_bandList[i].maximumFreq)
+            g_bandList[i].currentFreq = frequency;
+        value = EEPROM.read(addr++);
+        if (value <= (i == FM_BAND_TYPE ? g_lastStepFM : g_amTotalSteps - 1))
+            g_bandList[i].currentStepIdx = value;
+        value = EEPROM.read(addr++);
+        if (value <= (i == FM_BAND_TYPE ? 4 : g_maxFilterAM))
+            g_bandList[i].bandwidthIdx = value;
     }
 
+    static const int8_t settingMaximums[] PROGMEM =
+        { 37, 32, 1, 1, 1, 90, 125, 1, 1, 2, 1,
+#if USE_RDS
+          3,
+#endif
+          60, 1, 1, 1 };
     for (uint8_t i = 0; i < SettingsIndex::SETTINGS_MAX; i++)
-        g_Settings[i].param = EEPROM.read(addr++);
+    {
+        int8_t setting = EEPROM.read(addr++);
+        bool valid = i == SettingsIndex::BFO ? setting >= -60 : setting >= 0;
+        if (valid && setting <= (int8_t)pgm_read_byte(settingMaximums + i))
+            g_Settings[i].param = setting;
+    }
 
     oled.setContrast(uint8_t(g_Settings[SettingsIndex::Brightness].param) * 2);
 
