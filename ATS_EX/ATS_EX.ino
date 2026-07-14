@@ -1042,7 +1042,8 @@ void loadSSBPatch()
 }
 
 #if USE_RDS
-void setRDSConfig(uint8_t bias)
+// Keeping this shared helper out of line saves flash on ATmega328P.
+void __attribute__((noinline)) setRDSConfig(uint8_t bias)
 {
     g_si4735.setRdsConfig(1, bias, bias, bias, bias);
 }
@@ -1336,12 +1337,7 @@ void doBFOCalibration(int8_t v)
     doSwitchLogic(g_Settings[SettingsIndex::BFO].param, -60, 60, v);
 
     if (isSSB())
-    {
-#if USE_RDS
-        setRDSConfig(g_Settings[SettingsIndex::BFO].param);
-#endif
         updateBFO();
-    }
 }
 
 //Settings: Tune Frequency Antenna Capacitor
