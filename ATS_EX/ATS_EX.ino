@@ -172,7 +172,7 @@ uint8_t volumeEvent(uint8_t event, uint8_t pin)
     return event;
 }
 
-uint8_t simpleEvent(uint8_t event, uint8_t pin)
+uint8_t simpleEvent(uint8_t event, uint8_t)
 {
     if (BUTTONEVENT_FIRSTLONGPRESS == event)
         event = BUTTONEVENT_SHORTPRESS;
@@ -368,8 +368,9 @@ void showFrequency(bool cleanDisplay = false)
     char freqDisplay[7];
     char ssbSuffix[4];
     static uint8_t prevLen = 0;
-    uint16_t khzBFO, tailBFO;
-    uint8_t off = (isSSB() ? -5 : 4) + 8;
+    uint16_t khzBFO = 0, tailBFO = 0;
+    bool ssb = isSSB();
+    uint8_t off = (ssb ? -5 : 4) + 8;
 
     unit[0] = 'k';
     unit[1] = 'H';
@@ -391,7 +392,7 @@ void showFrequency(bool cleanDisplay = false)
         if (g_bandIndex == SW_BAND_TYPE)
             showBandTag();
 
-        if (!isSSB())
+        if (!ssb)
         {
             bool swMhz = g_Settings[SettingsIndex::SWUnits].param == 1;
             convertToChar(freqDisplay, g_currentFrequency, 5, (g_bandIndex == SW_BAND_TYPE && swMhz) ? 2 : 0, '.', '/');
@@ -406,18 +407,18 @@ void showFrequency(bool cleanDisplay = false)
         }
     }
 
-    uint8_t len = isSSB() ? ilen(khzBFO) : ilen(g_currentFrequency);
+    uint8_t len = ssb ? ilen(khzBFO) : ilen(g_currentFrequency);
     if (cleanDisplay)
     {
         oled.setCursor(0, 3);
         oledPrint("/////////", 0, 3, FONT14X24SEVENSEG); // This character is an empty space in my seven seg font.
     }
-    else if (isSSB() && len > prevLen && len == 5)
+    else if (ssb && len > prevLen && len == 5)
         oledPrint("   ", 102, 4, DEFAULT_FONT);
 
     oledPrint(freqDisplay, off, 3, FONT14X24SEVENSEG);
 
-    if (isSSB())
+    if (ssb)
     {
         //utoa((ilen(tailBFO) == 1) ? &ssbSuffix[2] : &ssbSuffix[1], tailBFO);
         convertToChar((ilen(tailBFO) == 1) ? &ssbSuffix[2] : &ssbSuffix[1], tailBFO, ilen(tailBFO));
@@ -427,7 +428,7 @@ void showFrequency(bool cleanDisplay = false)
             oledPrint("/");
     }
 
-    if (g_Settings[SettingsIndex::UnitsSwitch].param == 1 && (!isSSB() || isSSB() && len < 5))
+    if (g_Settings[SettingsIndex::UnitsSwitch].param == 1 && (!ssb || len < 5))
         oledPrint(unit, 102, 4, DEFAULT_FONT);
         
     prevLen = len;
@@ -956,20 +957,20 @@ void showSMeter()
 //Draw bandwidth (Ignored for CW mode)
 void showBandwidth()
 {
-    char* bw;
+    const char* bw;
     if (isSSB())
     {
-        bw = (char*)g_bandwidthSSB[g_bwIndexSSB].desc;
+        bw = g_bandwidthSSB[g_bwIndexSSB].desc;
         if (g_currentMode == CW)
             bw = "    ";
     }
     else if (g_currentMode == AM)
     {
-        bw = (char*)g_bandwidthAM[g_bwIndexAM].desc;
+        bw = g_bandwidthAM[g_bwIndexAM].desc;
     }
     else
     {
-        bw = (char*)g_bandwidthFM[g_bwIndexFM];
+        bw = g_bandwidthFM[g_bwIndexFM];
     }
 
     oledPrint(bw, 45, 0, DEFAULT_FONT, g_cmdBw);
@@ -1079,7 +1080,7 @@ void __attribute__((noinline)) setRDSConfig(uint8_t bias)
 #endif
 
 //Update receiver settings after changing band and modulation
-void applyBandConfiguration(bool extraSSBReset = false)
+void applyBandConfiguration(bool extraSSBReset)
 {
     g_si4735.setTuneFrequencyAntennaCapacitor(uint16_t(g_bandIndex == SW_BAND_TYPE));
     if (g_bandIndex == FM_BAND_TYPE)
@@ -1183,6 +1184,7 @@ void doStep(int8_t v)
     }
     else
     {
+        bool ssb = isSSB();
         g_stepIndex = (v == 1) ? g_stepIndex + 1 : g_stepIndex - 1;
         if (g_stepIndex > getLastStep())
             g_stepIndex = 0;
@@ -1190,7 +1192,7 @@ void doStep(int8_t v)
             g_stepIndex = getLastStep();
 
         //SSB Step limit
-        else if (isSSB() && g_stepIndex >= g_amTotalStepsSSB && g_stepIndex < g_amTotalSteps)
+        else if (ssb && g_stepIndex >= g_amTotalStepsSSB && g_stepIndex < g_amTotalSteps)
             g_stepIndex = v == 1 ? g_amTotalSteps : g_amTotalStepsSSB - 1;
         
         //LW/MW Step limit
@@ -1201,13 +1203,13 @@ void doStep(int8_t v)
             && v != 1 && g_stepIndex > g_amTotalStepsSSB && g_stepIndex < g_amTotalSteps)
             g_stepIndex = g_amTotalStepsSSB;
 
-        if (!isSSB() || isSSB() && g_stepIndex < g_amTotalSteps)
+        if (!ssb || g_stepIndex < g_amTotalSteps)
         {
             g_si4735.setFrequencyStep(g_tabStep[g_stepIndex]);
             g_bandList[g_bandIndex].currentStepIdx = g_stepIndex;
         }
 
-        if (!isSSB())
+        if (!ssb)
             g_si4735.setSeekAmSpacing((g_bandList[g_bandIndex].currentStepIdx >= g_amTotalSteps) ? 1 : g_tabStep[g_bandList[g_bandIndex].currentStepIdx]);
         showStep();
     }
@@ -1283,7 +1285,7 @@ void doBrightness(int8_t v)
 }
 
 //Settings: SSB AVC Switch
-void doSSBAVC(int8_t v = 0)
+void doSSBAVC(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::SVC].param, 0, 1, v);
 
@@ -1304,7 +1306,7 @@ void doAvc(int8_t v)
 }
 
 //Settings: Sync switch
-void doSync(int8_t v = 0)
+void doSync(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::Sync].param, 0, 1, v);
 
@@ -1317,7 +1319,7 @@ void doSync(int8_t v = 0)
 }
 
 //Settings: FM DeEmp switch (50 or 75)
-void doDeEmp(int8_t v = 0)
+void doDeEmp(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::DeEmp].param, 0, 1, v);
 
@@ -1326,13 +1328,13 @@ void doDeEmp(int8_t v = 0)
 }
 
 //Settings: SW Units
-void doSWUnits(int8_t v = 0)
+void doSWUnits(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::SWUnits].param, 0, 1, v);
 }
 
 //Settings: SW Units
-void doSSBSoftMuteMode(int8_t v = 0)
+void doSSBSoftMuteMode(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::SSM].param, 0, 1, v);
 
@@ -1350,7 +1352,7 @@ void doCutoffFilter(int8_t v)
 }
 
 //Settings: CPU Frequency divider
-void doCPUSpeed(int8_t v = 0)
+void doCPUSpeed(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::CPUSpeed].param, 0, 1, v);
 
@@ -1376,13 +1378,13 @@ void doUnitsSwitch(int8_t v)
 }
 
 //Settings: Scan button switch
-void doScanSwitch(int8_t v = 0)
+void doScanSwitch(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::ScanSwitch].param, 0, 1, v);
 }
 
 //Settings: CW mode switch
-void doCWSwitch(int8_t v = 0)
+void doCWSwitch(int8_t v)
 {
     doSwitchLogic(g_Settings[SettingsIndex::CWSwitch].param, 0, 1, v);
 
@@ -1615,6 +1617,8 @@ void loop()
 
     bool skipButtonEvents = false;
     bool frequencyRecentlyUpdated = millis() - g_lastFreqChange < 70;
+    uint8_t agcButtonEvent;
+    uint8_t stepButtonEvent;
 
     //Faster frequency tune
     if (g_processFreqChange && !isSSB())
@@ -1802,10 +1806,10 @@ void loop()
             doSeek();
     }
 
-    uint8_t agcButtonEvent = btn_AGC.checkEvent(simpleEvent);
+    agcButtonEvent = btn_AGC.checkEvent(simpleEvent);
     if (BUTTONEVENT_SHORTPRESS == agcButtonEvent)
     {
-        if (!g_settingsActive || g_settingsActive && !g_displayOn)
+        if (!g_settingsActive || !g_displayOn)
         {
             g_displayOn = !g_displayOn;
             if (g_displayOn)
@@ -1822,7 +1826,7 @@ void loop()
                 doSync(1);
         }
     }
-    uint8_t stepButtonEvent = btn_Step.checkEvent(simpleEvent);
+    stepButtonEvent = btn_Step.checkEvent(simpleEvent);
     if (BUTTONEVENT_SHORTPRESS == stepButtonEvent)
     {
         if (!g_settingsActive)
@@ -1860,7 +1864,7 @@ void loop()
                     //Patch Si473x memory every time when enabling SSB
                     loadSSBPatch();
                     g_processFreqChange = false;
-                    //Allow pass through
+                    // fall through
 
                 case LSB:
                     g_currentMode++;
