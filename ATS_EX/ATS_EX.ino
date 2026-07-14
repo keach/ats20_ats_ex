@@ -777,22 +777,20 @@ void showCharge(bool forceShow)
 void showRDS()
 {
     static uint16_t lastUpdatedFreq = 0;
-    static uint32_t lastUpdatedTime = millis();
-    static bool succeed = false;
+    static uint32_t lastUpdatedTime = 0;
+    static char* rdsCell = NULL;
 
     if (g_currentMode != FM || !g_displayRDS || g_settingsActive)
     { 
         lastUpdatedFreq = 0;
         g_rdsPrevLen = 0;
-        succeed = false;
+        rdsCell = NULL;
         g_rdsActiveInfo = 0;
         return;
     }
 
-    if (millis() - lastUpdatedTime > 300)
-        succeed = false;
-
-    if (lastUpdatedFreq != g_currentFrequency || g_rdsSwitchPressed)
+    bool infoChanged = lastUpdatedFreq != g_currentFrequency || g_rdsSwitchPressed;
+    if (infoChanged)
     {
         if (g_rdsSwitchPressed)
         {
@@ -801,45 +799,56 @@ void showRDS()
                 g_rdsActiveInfo = RDSActiveInfo::StationName;
         }
         else
-        {
             g_rdsActiveInfo = RDSActiveInfo::StationName;
-            succeed = false;
-        }
+
+        g_rdsSwitchPressed = false;
         g_rdsPrevLen = 0;
+        rdsCell = NULL;
         oledPrint(_literal_EmptyLine, 0, 6, DEFAULT_FONT);
     }
     lastUpdatedFreq = g_currentFrequency;
 
-    if (!succeed)
-        g_si4735.getRdsStatus();
+    if (millis() - lastUpdatedTime > 300)
+        rdsCell = NULL;
 
-    if (!succeed && g_si4735.getRdsReceived() && g_si4735.getRdsSync() && g_si4735.getNumRdsFifoUsed() > 1)
+    if (!rdsCell)
     {
-        g_RDSCells[RDSActiveInfo::StationName] = g_si4735.getRdsStationName();
-        g_RDSCells[RDSActiveInfo::StationInfo] = g_si4735.getRdsStationInformation();
-        g_RDSCells[RDSActiveInfo::ProgramInfo] = g_si4735.getRdsProgramInformation();
-        g_RDSCells[RDSActiveInfo::StationInfo][17] = '\0';
-        g_RDSCells[RDSActiveInfo::ProgramInfo][17] = '\0';
-        succeed = true;
-        lastUpdatedTime = millis();
+        g_si4735.getRdsStatus();
+        if (g_si4735.getRdsReceived() && g_si4735.getRdsSync() && g_si4735.getNumRdsFifoUsed() > 1)
+        {
+            if (g_rdsActiveInfo == RDSActiveInfo::StationName)
+                rdsCell = g_si4735.getRdsStationName();
+            else if (g_rdsActiveInfo == RDSActiveInfo::StationInfo)
+                rdsCell = g_si4735.getRdsStationInformation();
+            else
+                rdsCell = g_si4735.getRdsProgramInformation();
+
+            if (rdsCell)
+            {
+                if (g_rdsActiveInfo != RDSActiveInfo::StationName)
+                    rdsCell[16] = '\0';
+                lastUpdatedTime = millis();
+            }
+        }
     }
-    else if (!g_rdsSwitchPressed && succeed)
+    else
         return;
 
-    uint8_t len = strlen8(g_RDSCells[g_rdsActiveInfo]);
-
-    if (len == 0 && !g_rdsSwitchPressed)
+    uint8_t len = rdsCell ? strlen8(rdsCell) : 0;
+    if (len == 0)
+    {
+        if (infoChanged)
+            oledPrint("...", 0, 6, DEFAULT_FONT);
         return;
+    }
 
-    oledPrint(g_RDSCells[g_rdsActiveInfo], 0, 6, DEFAULT_FONT);
+    oledPrint(rdsCell, 0, 6, DEFAULT_FONT);
     
-    uint8_t toPrint = len == 0 ? 3 : (len < g_rdsPrevLen ? min(g_rdsPrevLen - len, 16 - len) : 0);
-    char printChar = len == 0 ? '.' : ' ';
+    uint8_t toPrint = len < g_rdsPrevLen ? min(g_rdsPrevLen - len, 16 - len) : 0;
     for (uint8_t i = 0; i < toPrint; i++) 
-        oled.print(printChar);
+        oled.print(' ');
 
     g_rdsPrevLen = len;
-    g_rdsSwitchPressed = false;
 }
 #endif
 

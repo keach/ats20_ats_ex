@@ -227,7 +227,6 @@ enum RDSActiveInfo : uint8_t
 };
 uint8_t g_rdsActiveInfo = RDSActiveInfo::StationName;
 char g_rdsPrevLen = 0;
-char* g_RDSCells[3];
 #endif
 
 char _literal_EmptyLine[17] = "                ";
