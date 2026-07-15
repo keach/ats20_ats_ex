@@ -15,7 +15,6 @@
 #include <Tiny4kOLED.h>
 #include <PixelOperatorBold.h> 
 
-#include "font14x24sevenSeg.h"
 #include "Rotary.h"
 #include "SimpleButton.h"
 #include "patch_ssb_compressed.h"
@@ -60,7 +59,7 @@ int getLastStep()
 // ------- Main logic -------
 // --------------------------
 
-#define APP_VERSION 118
+#define APP_VERSION 119
 
 //Initialize controller
 void setup()
@@ -94,7 +93,7 @@ void setup()
     else
     {
         oledPrint(" ATS-20 RECEIVER", 0, 0, DEFAULT_FONT, true);
-        oledPrint("ATS_EX v1.18", 16, 2);
+        oledPrint("ATS_EX v1.19", 16, 2);
         oledPrint("Goshante 2024", 12, 4);
         oledPrint("Best firmware", 12, 6);
         delay(2000);
@@ -411,12 +410,12 @@ void showFrequency(bool cleanDisplay = false)
     if (cleanDisplay)
     {
         oled.setCursor(0, 3);
-        oledPrint("/////////", 0, 3, FONT14X24SEVENSEG); // This character is an empty space in my seven seg font.
+        oledPrint(_literal_EmptyLine, 0, 3, DEFAULT_FONT);
     }
     else if (ssb && len > prevLen && len == 5)
         oledPrint("   ", 102, 4, DEFAULT_FONT);
 
-    oledPrint(freqDisplay, off, 3, FONT14X24SEVENSEG);
+    oledPrint(freqDisplay, off, 3, DEFAULT_FONT);
 
     if (ssb)
     {
