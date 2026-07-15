@@ -21,9 +21,11 @@
 
 #include "defs.h"
 #include "globals.h"
+#include "presets.h"
 #include "Utils.h"
 
 void showStatus(bool cleanFreq = false);
+void updateLowerDisplayLine();
 void applyBandConfiguration(bool extraSSBReset = false);
 
 bool isSSB()
@@ -355,6 +357,33 @@ void resetEepromDelay()
     g_previousFrequency = 0;
 }
 
+void readPreset(uint8_t idx, Preset& preset)
+{
+    memcpy_P(&preset, &g_presets[idx], sizeof(Preset));
+}
+
+int8_t findCurrentPreset()
+{
+    for (uint8_t i = 0; i < g_presetCount; i++)
+    {
+        if (pgm_read_byte(&g_presets[i].band) == g_bandIndex &&
+            pgm_read_byte(&g_presets[i].mode) == g_currentMode &&
+            pgm_read_word(&g_presets[i].frequency) == g_currentFrequency)
+            return i;
+    }
+    return -1;
+}
+
+void updatePresetMatch()
+{
+    int8_t preset = findCurrentPreset();
+    if (preset != g_currentPreset)
+    {
+        g_currentPreset = preset;
+        updateLowerDisplayLine();
+    }
+}
+
 //Draw frequency. 
 //BFO and main frequency produce actual frequency that is displayed on LCD
 //Too sensitive logic, do not change
@@ -431,6 +460,7 @@ void showFrequency(bool cleanDisplay = false)
         oledPrint(unit, 102, 4, DEFAULT_FONT);
         
     prevLen = len;
+    updatePresetMatch();
 }
 
 //This function is called by station seek logic
@@ -483,11 +513,25 @@ void showStatus(bool cleanFreq)
     showBandwidth();
     showCharge(true);
     showVolume();
+    if (g_currentPreset >= 0)
+        updateLowerDisplayLine();
 }
 
 void updateLowerDisplayLine()
 {
+    if (g_sMeterOn)
+        return;
+
     oledPrint(_literal_EmptyLine, 0, 6, DEFAULT_FONT);
+    if (g_currentPreset >= 0 && !g_cmdStep && !g_cmdBand)
+    {
+        Preset preset;
+        readPreset(g_currentPreset, preset);
+        oledPrint(preset.name, 0, 6, DEFAULT_FONT);
+        showCharge(true);
+        return;
+    }
+
     showModulation();
     showStep();
     showCharge(true);
@@ -703,7 +747,7 @@ void showModulation()
 //Draw current band
 void showBandTag()
 {
-    if (g_sMeterOn || g_displayRDS)
+    if (g_sMeterOn || g_displayRDS || (g_currentPreset >= 0 && !g_cmdStep && !g_cmdBand))
         return;
 
     oledPrint((g_currentFrequency >= CB_LIMIT_LOW && g_currentFrequency < CB_LIMIT_HIGH)? "CB" : bandTags[g_bandIndex], 0, 6, DEFAULT_FONT, g_cmdBand && g_currentMode != FM);
@@ -887,7 +931,7 @@ void showRDS()
 //Draw steps (with units)
 void showStep()
 {
-    if (g_sMeterOn || g_displayRDS)
+    if (g_sMeterOn || g_displayRDS || (g_currentPreset >= 0 && !g_cmdStep && !g_cmdBand))
         return;
 
     char buf[5];
@@ -1464,6 +1508,8 @@ void switchCommand(bool* b, void (*showFunction)())
             g_lastAdjustmentTime = 0;
             prev = NULL;
         }
+        if (g_currentPreset >= 0)
+            updateLowerDisplayLine();
         return;
     }
 
@@ -1490,6 +1536,8 @@ void switchCommand(bool* b, void (*showFunction)())
 
     if (showFunction)
         showFunction();
+    if (last && g_currentPreset >= 0)
+        updateLowerDisplayLine();
 }
 
 bool clampSSBBand()
@@ -1559,7 +1607,7 @@ void doFrequencyTune(int8_t encoderCount)
 
 void resetLowerLine()
 {
-    if (g_sMeterOn || g_displayRDS)
+    if (g_sMeterOn || g_displayRDS || g_currentPreset >= 0)
     {
         g_sMeterOn = false;
         g_displayRDS = false;
@@ -1607,6 +1655,69 @@ void doFrequencyTuneSSB(int8_t encoderCount)
         showFrequency();
 }
 
+void drawPresetSelection()
+{
+    Preset preset;
+    char frequency[7];
+    readPreset(g_presetSelected, preset);
+
+    oled.clear();
+    oledPrint("PRESET", 0, 0, DEFAULT_FONT, true);
+    oled.setCursor(64, 0);
+    oled.print(g_presetSelected + 1);
+    oled.print('/');
+    oled.print(g_presetCount);
+    oledPrint(preset.name, 0, 2, DEFAULT_FONT);
+
+    if (preset.band == FM_BAND_TYPE)
+    {
+        oledPrint("FM ", 0, 4, DEFAULT_FONT);
+        convertToChar(frequency, preset.frequency, 5, 3, '.');
+        oled.print(frequency);
+        oled.print("MHz");
+    }
+    else
+    {
+        oledPrint("AM ", 0, 4, DEFAULT_FONT);
+        utoa(frequency, preset.frequency);
+        oled.print(frequency);
+        oled.print("kHz");
+    }
+    oledPrint("PUSH=SET", 0, 6, DEFAULT_FONT);
+}
+
+void beginPresetSelection()
+{
+    if (g_currentPreset >= 0)
+        g_presetSelected = g_currentPreset;
+    switchCommand(NULL, NULL);
+    g_presetActive = true;
+    drawPresetSelection();
+}
+
+void endPresetSelection(bool tune)
+{
+    g_presetActive = false;
+    oled.clear();
+    g_currentPreset = -1;
+
+    if (!tune)
+    {
+        showStatus(true);
+        return;
+    }
+
+    Preset preset;
+    readPreset(g_presetSelected, preset);
+    g_processFreqChange = false;
+    g_bandIndex = preset.band;
+    g_currentMode = preset.mode;
+    g_currentBFO = 0;
+    g_ssbLoaded = false;
+    g_bandList[g_bandIndex].currentFreq = preset.frequency;
+    applyBandConfiguration();
+}
+
 void loop()
 {
     noInterrupts();
@@ -1615,9 +1726,35 @@ void loop()
     interrupts();
 
     bool skipButtonEvents = false;
-    bool frequencyRecentlyUpdated = millis() - g_lastFreqChange < 70;
     uint8_t agcButtonEvent;
     uint8_t stepButtonEvent;
+    uint8_t encoderButtonEvent = btn_Encoder.checkEvent();
+
+    if (g_presetActive)
+    {
+        if (encoderCount != 0)
+        {
+            if (encoderCount > 0)
+                g_presetSelected = g_presetSelected + 1 < g_presetCount ? g_presetSelected + 1 : 0;
+            else
+                g_presetSelected = g_presetSelected > 0 ? g_presetSelected - 1 : g_presetCount - 1;
+            drawPresetSelection();
+        }
+
+        if (encoderButtonEvent == BUTTONEVENT_SHORTPRESS)
+            endPresetSelection(true);
+        else if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS)
+            endPresetSelection(false);
+        return;
+    }
+
+    if (encoderButtonEvent == BUTTONEVENT_FIRSTLONGPRESS && !g_settingsActive)
+    {
+        beginPresetSelection();
+        return;
+    }
+
+    bool frequencyRecentlyUpdated = millis() - g_lastFreqChange < 70;
 
     //Faster frequency tune
     if (g_processFreqChange && !isSSB())
@@ -1725,8 +1862,8 @@ void loop()
     {
         if (!g_settingsActive)
         {
-            resetLowerLine();
             switchCommand(&g_cmdBand, showModulation);
+            resetLowerLine();
         }
         else
         {
@@ -1763,28 +1900,10 @@ void loop()
             showVolume();
         }
     }
-    if (BUTTONEVENT_SHORTPRESS == btn_Encoder.checkEvent(simpleEvent))
+    if (BUTTONEVENT_SHORTPRESS == encoderButtonEvent)
     {
-        if (g_cmdBand)
-        {
-            g_cmdBand = false;
-            showModulation();
-        }
-        else if (g_cmdStep)
-        {
-            g_cmdStep = false;
-            showStep();
-        }
-        else if (g_cmdBw)
-        {
-            g_cmdBw = false;
-            showBandwidth();
-        }
-        else if (g_cmdVolume)
-        {
-            g_cmdVolume = false;
-            showVolume();
-        }
+        if (g_cmdBand || g_cmdStep || g_cmdBw || g_cmdVolume)
+            switchCommand(NULL, NULL);
         else if (g_settingsActive)
         {
             g_SettingEditing = !g_SettingEditing;
