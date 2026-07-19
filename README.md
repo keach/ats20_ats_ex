@@ -82,6 +82,16 @@ See [PRESETS.md](PRESETS.md) for the data format and editing instructions.
 - Continue flash-size optimization while retaining a safe reserve.
 - Consider a second preset phase with receiver-side registration, deletion, and
   EEPROM storage. Station-name editing on the receiver is not yet designed.
+- Add a firmware-only elapsed-time sleep timer that powers down the receiver,
+  display, and controller as far as practical without a hardware power cut
+  ([#16](https://github.com/keach/ats20_ats_ex/issues/16)).
+- Investigate scheduled power on/off using a DS3231 RTC and a MOSFET load switch
+  or power-latch circuit
+  ([#17](https://github.com/keach/ats20_ats_ex/issues/17)).
+- After the sleep timer is available, enter a safe low-power state when the
+  battery falls below the calibrated low-voltage threshold, display `BATT LOW`
+  at startup, and block reception until the battery reaches a stable recovery
+  voltage ([#18](https://github.com/keach/ats20_ats_ex/issues/18)).
 
 ## Build
 
@@ -181,6 +191,16 @@ ATmega328Pで利用できるプログラム領域は30,720 bytesのため、機�
 - 安全な空き容量を維持しながら、Flash使用量を引き続き最適化します。
 - 第2段階として、本体上でのプリセット登録・削除・EEPROM保存を検討します。
   本体上での局名編集方法は未設計です。
+- ハードウェアで給電を遮断せず、受信機、画面、コントローラーを可能な範囲で
+  低消費電力状態へ移行する経過時間式スリープタイマーを追加します
+  ([#16](https://github.com/keach/ats20_ats_ex/issues/16))。
+- DS3231 RTCとMOSFETロードスイッチまたは電源ラッチ回路を使った、指定時刻での
+  電源ON/OFFを調査・設計します
+  ([#17](https://github.com/keach/ats20_ats_ex/issues/17))。
+- スリープタイマーの実装後、校正済みの低電圧閾値を下回った場合に安全な
+  低消費電力状態へ移行し、起動時に`BATT LOW`を表示して、安定した復帰電圧へ
+  回復するまで受信を禁止する機能を追加します
+  ([#18](https://github.com/keach/ats20_ats_ex/issues/18))。
 
 ## ビルド方法
 
